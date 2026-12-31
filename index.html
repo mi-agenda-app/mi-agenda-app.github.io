@@ -692,7 +692,7 @@ function render(){
     <div class="date"><b>${fLong(t)}</b><br>${T.hebLabel(t)} · <span class="he">${hebHe(t)}</span></div>
     ${tab === 'hoy' || tab === 'cal' ? `<div class="suntimes"><span class="st-r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18a7 7 0 0 1 14 0M2.5 18h19M12 4v4M9.5 6.5 12 4l2.5 2.5M5 11l1.4 1.4M19 11l-1.4 1.4"/></svg>Salida del sol <b>${amanecer(t)}</b></span><span class="st-s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18a7 7 0 0 1 14 0M2.5 18h19M12 4v4M9.5 5.5 12 8l2.5-2.5M5 11l1.4 1.4M19 11l-1.4 1.4"/></svg>Shekiá <b>${shkia(t)}</b></span></div>` : ''}</div></header>` +
     (tab==='hoy' ? viewHoy() : tab==='cal' ? viewCal() : tab==='notif' ? viewNotif() : tab==='ajustes' ? viewAjustes() : viewHist()) +
-    (tab !== 'hoy' || S.cycles.length ? `<div class="privacy" style="margin:26px auto 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>Tus datos quedan guardados sólo en este teléfono.${pushOn() ? '<small>Para los avisos sólo se envía la hora y el texto que elegiste.</small>' : ''}</span></div>` : '') + (tab === 'ajustes' ? `<div id="verTap" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px;padding:6px">versión 54${mkOn() && !MK_PUBLIC ? ' · vista previa' : ''}</div>` : '') +
+    (tab !== 'hoy' || S.cycles.length ? `<div class="privacy" style="margin:26px auto 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>Tus datos quedan guardados sólo en este teléfono.${pushOn() ? '<small>Para los avisos sólo se envía la hora y el texto que elegiste.</small>' : ''}</span></div>` : '') + (tab === 'ajustes' ? `<div id="verTap" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px;padding:6px">versión 55${mkOn() && !MK_PUBLIC ? ' · vista previa' : ''}</div>` : '') +
     `<p class="hint" style="text-align:center;margin:14px 10px 0;font-size:12px;color:var(--faint)">Cálculos orientativos. Ante cualquier duda, consultá con tu rav.</p>` +
     `<p class="hint" style="text-align:center;margin:14px 10px 0;font-size:12px;color:var(--faint);line-height:1.6">Leiluy Nishmat:</p>` +
     `<div class="hint" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin:2px 10px 0;font-size:12px;color:var(--faint);line-height:1.6;text-align:center">
@@ -1352,7 +1352,7 @@ const durTxt = d => { const x = MK_DURS.find(a => a[0] === d); return x ? x[1] +
 const lsGet = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) || def; } catch (e) { return def; } };
 const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const miTurno = () => { const t = lsGet('mk.turno', null); return t && T.diff(t.date, T.today()) >= 0 ? t : null; };
-const MK_ERR = { ocupado: 'Ese horario se acaba de ocupar. Elegí otro.', horario: 'Ese horario ya no está disponible.', fecha: 'Elegí una fecha desde hoy y hasta dentro de 2 meses.', datos: 'Completá nombre, apellido y teléfono.' };
+const MK_ERR = { ocupado: 'Ese horario se acaba de ocupar. Elegí otro.', horario: 'Ese horario ya no está disponible.', fecha: 'Se puede reservar desde hoy y hasta 14 días adelante.', datos: 'Completá nombre, apellido y teléfono.' };
 function turnoCardHtml(t){
   return `<div class="glass card fade" style="padding:14px 16px"><div class="turno-card"><div class="ic">${ICON.wave}</div>
     <div style="flex:1;min-width:0"><b>Turno en la mikve</b><span>Noche del ${fShort(t.date)} · ${t.hora} · ${esc(t.mikveName || '')}</span></div>
@@ -1369,10 +1369,10 @@ async function sheetTurno(edit){
     root.querySelector('#tuB').innerHTML = `
       ${lista.length > 1 ? `<label class="f">Mikve</label><div class="seg v" id="tuM">${lista.map(m => `<button data-v="${esc(m.id)}">${esc(m.name)}<small>${esc(m.address || '')}</small></button>`).join('')}</div>`
         : `<label class="f">Mikve</label><div class="glass card" style="margin:0;padding:12px 16px"><b>${esc(lista[0].name)}</b>${lista[0].address ? `<div class="hint" style="margin:2px 0 0">${esc(lista[0].address)}</div>` : ''}</div>`}
-      <label class="f">Noche del</label><input type="date" id="tuD" value="${date}" min="${T.today()}" max="${T.add(T.today(), 60)}">
+      <label class="f">Noche del</label><input type="date" id="tuD" value="${date}" min="${T.today()}" max="${T.add(T.today(), 14)}">
       <label class="f">Tipo de turno</label><div class="seg v" id="tuT">${MK_DURS.map(d => `<button data-v="${d[0]}">${d[1]}<small>${d[2]}</small></button>`).join('')}</div>
       <label class="f">Horario</label><p class="hint" id="tuH" style="margin:0 4px"></p><div class="slots" id="tuS"></div>
-      ${edit ? '' : `<label class="f">Tus datos</label><p class="hint" style="margin:0 4px 8px">Los ve sólo la encargada de la mikve.</p>
+      ${edit ? '' : `<label class="f">Tus datos</label><p class="hint" style="margin:0 4px 8px">La encargada de la mikve ve sólo la inicial de tu nombre, tu apellido y tu teléfono.</p>
         <input type="text" id="tuN" placeholder="Nombre" autocomplete="given-name" value="${esc(datos.nombre || '')}" style="margin-bottom:8px">
         <input type="text" id="tuA" placeholder="Apellido" autocomplete="family-name" value="${esc(datos.apellido || '')}" style="margin-bottom:8px">
         <input type="text" id="tuP" placeholder="Teléfono" inputmode="tel" autocomplete="tel" value="${esc(datos.telefono || '')}">`}

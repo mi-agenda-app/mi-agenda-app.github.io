@@ -60,8 +60,9 @@ details summary::-webkit-details-marker{display:none}
 <script>
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
-  const MK = new URLSearchParams(location.search).get('m') || 'piloto';
-  const KEYS = 'mk.admin.' + MK;
+  // El mismo link sirve para todas las mikvaot: la clave dice de cuál es cada encargada
+  let MK = '';
+  const KEYS = 'mk.admin';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pad = n => String(n).padStart(2, '0');
@@ -89,10 +90,38 @@ details summary::-webkit-details-marker{display:none}
       <p class="err" id="e">${msg || ''}</p><button class="btn primary" id="go">Entrar</button></div>`;
     const go = async () => {
       key = $('k').value.trim(); if (!key) return;
-      try { await load(); try { localStorage.setItem(KEYS, key); } catch (e) {} start(); }
+      try { await enter(); try { localStorage.setItem(KEYS, key); } catch (e) {} }
       catch (e) { $('e').textContent = e.status === 401 ? 'La clave no es correcta.' : 'No se pudo conectar. Probá de nuevo.'; }
     };
     $('go').onclick = go; $('k').onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
+
+  async function enter() {
+    const r = await api('POST', '/mk/entrar', { key });
+    if (r.super) return superPanel();
+    MK = r.id; await load(); start();
+  }
+
+  // ---- Administración general: crear mikvaot y darles clave ----
+  async function superPanel(shown) {
+    clearInterval(timer);
+    let list = [];
+    try { list = (await api('GET', '/mk/super')).mikvaot; } catch (e) { return login(e.status === 401 ? 'La clave no es correcta.' : 'No se pudo conectar.'); }
+    $('app').innerHTML = `<h1>Mikvaot con turnos</h1><p class="sub">Administración general · cada mikve tiene su propia clave para su encargada</p>
+      ${shown ? `<div class="card" style="border-color:var(--ok)"><b>${esc(shown.name)}</b><p class="sub">Clave nueva para la encargada (pasásela en persona; no se vuelve a mostrar):</p>
+        <div style="font-size:22px;font-weight:700;letter-spacing:.5px;margin:8px 0;user-select:all">${esc(shown.key)}</div>
+        <p class="sub">Link del panel: <b>${esc(location.origin + location.pathname)}</b></p></div>` : ''}
+      <div class="card">${list.map(m => `<div class="row" style="grid-template-columns:1fr auto"><div><b>${esc(m.name)}</b><div class="sub">${esc(m.address || 'Sin dirección')} · ${m.cap} a la vez · cierra ${esc(m.close)}${m.active ? '' : ' · <b style="color:var(--nida)">pausada</b>'}</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" data-key="${esc(m.id)}" data-n="${esc(m.name)}">Nueva clave</button><button class="btn small" data-act="${esc(m.id)}" data-on="${m.active ? 0 : 1}">${m.active ? 'Pausar' : 'Activar'}</button></div></div>`).join('') || '<p class="empty">Todavía no hay mikvaot.</p>'}</div>
+      <div class="card"><b>Agregar mikve</b><label>Nombre</label><input id="nN" placeholder="Ej.: Larrea"><label>Dirección</label><input id="nA" placeholder="Calle y número, barrio">
+        <p class="err" id="nE"></p><button class="btn primary" id="nOk">Agregar y generar clave</button></div>
+      <button class="btn" id="out" style="width:100%">Salir de este teléfono</button>`;
+    $('nOk').onclick = async () => { const name = $('nN').value.trim(); if (!name) return $('nE').textContent = 'Poné el nombre.';
+      try { const r = await api('POST', '/mk/super/mikve', { name, address: $('nA').value.trim() }); superPanel({ name, key: r.key }); } catch (e) { $('nE').textContent = 'No se pudo agregar.'; } };
+    document.querySelectorAll('[data-key]').forEach(b => b.onclick = async () => { if (!confirm('¿Generar una clave nueva para ' + b.dataset.n + '? La anterior deja de funcionar.')) return;
+      try { const r = await api('POST', '/mk/super/clave', { id: b.dataset.key }); superPanel({ name: b.dataset.n, key: r.key }); } catch (e) { toast('No se pudo'); } });
+    document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { try { await api('PUT', '/mk/super/activa', { id: b.dataset.act, active: b.dataset.on === '1' }); superPanel(); } catch (e) { toast('No se pudo'); } });
+    $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
   }
 
   async function load() {
@@ -116,8 +145,8 @@ details summary::-webkit-details-marker{display:none}
         <div class="bar"><span class="cap">${Array.from({ length: cap }, (_, i) => `<i class="${i < s.ocupados ? 'on' : ''}"></i>`).join('')}</span>
           <span class="n">${s.bloqueo ? 'Bloqueado' : s.ocupados >= cap ? 'Completo' : (cap - s.ocupados) + ' libre' + (cap - s.ocupados === 1 ? '' : 's')}</span>
           ${s.bloqueo ? `<button class="btn small" data-unblock="${s.bloqueo}">Desbloquear</button>` : `<button class="btn small" data-block="${s.start}">Bloquear</button>`}</div>
-        ${ts.map(t => `<div class="t"><div><b>${esc(t.nombre)} ${esc(t.apellido)}</b><span>${t.hora}–${t.hasta} · ${DUR[t.dur] || t.dur + ' min'} · <a href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">${esc(t.telefono)}</a></span></div>
-          <button class="btn small danger" data-cancel="${esc(t.id)}" data-who="${esc(t.nombre + ' ' + t.apellido)}">Cancelar</button></div>`).join('')}
+        ${ts.map(t => `<div class="t"><div><b>${esc(t.nombre)}. ${esc(t.apellido)}</b><span>${t.hora}–${t.hasta} · ${DUR[t.dur] || t.dur + ' min'} · <a href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">${esc(t.telefono)}</a></span></div>
+          <button class="btn small danger" data-cancel="${esc(t.id)}" data-who="${esc(t.nombre + '. ' + t.apellido)}">Cancelar</button></div>`).join('')}
       </div></div>`;
     });
     $('app').innerHTML = `<h1>${esc(d.mikve.name)}</h1><p class="sub">Panel de la encargada · ${d.mikve.address ? esc(d.mikve.address) : 'turnos de la noche'}</p>
@@ -145,7 +174,7 @@ details summary::-webkit-details-marker{display:none}
   async function act(fn, ok) { try { await fn(); toast(ok); await refresh(); } catch (e) { toast(e.status === 401 ? 'Clave incorrecta' : 'No se pudo. Probá de nuevo.'); } }
   async function go(d) { date = d; await refresh(); }
 
-  if (key) load().then(start).catch(e => login(e.status === 401 ? '' : 'No se pudo conectar. Probá de nuevo.')); else login();
+  if (key) enter().catch(e => login(e.status === 401 ? '' : 'No se pudo conectar. Probá de nuevo.')); else login();
 })();
 </script>
 </body>
