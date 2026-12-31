@@ -60,6 +60,13 @@ label{display:block;font-size:12.5px;font-weight:650;color:var(--sub);text-trans
 details summary{cursor:pointer;font-weight:600;color:var(--sub);list-style:none}
 details summary::-webkit-details-marker{display:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#lock{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:var(--bg);text-align:center}
+#lock .ic{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+#lock .ic svg{width:40px;height:40px}
+#lock h2{margin:0;font-size:24px}#lock p{margin:0;color:var(--sub);max-width:300px}#lock .btn{max-width:320px}
+.tg{width:52px;height:32px;border-radius:99px;border:0;background:var(--line);position:relative;cursor:pointer;flex:0 0 52px}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.tg.on{background:var(--ok)}.tg.on::after{left:23px}
 </style>
 </head>
 <body>
@@ -69,7 +76,7 @@ details summary::-webkit-details-marker{display:none}
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
   // Si hay una versión nueva del panel, se recarga sola (el navegador a veces guarda la vieja)
-  const VER = '8';
+  const VER = '9';
   fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/const VER = '(\d+)'/); if (m && m[1] !== VER) location.replace(location.pathname + '?v=' + m[1]);
   }).catch(() => {});
@@ -88,6 +95,45 @@ details summary::-webkit-details-marker{display:none}
   let key = ''; try { key = localStorage.getItem(KEYS) || ''; } catch (e) {}
   let date = iso(new Date()), data = null, resumen = [], timer = null, lastLoad = 0;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); };
+
+
+  // ---- Abrir con Face ID / huella (o el código del teléfono) ----
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const lockName = () => isIOS ? 'Face ID' : 'huella';
+  const LK = 'turnos.lock.id';
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const lockId = () => { try { return localStorage.getItem(LK); } catch (e) { return null; } };
+  let lockOpen = false, hiddenAt = 0;
+  async function lockEnable() {
+    try { if (!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) { toast('Este teléfono no permite ' + lockName()); return false; } } catch (e) { return false; }
+    try {
+      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Turnos' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Turnos', displayName: 'Turnos' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      localStorage.setItem(LK, b64(c.rawId)); toast('Listo: se abre con ' + lockName()); return true;
+    } catch (e) { toast('No se activó'); return false; }
+  }
+  async function lockVerify() {
+    const id = lockId(); if (!id) return true;
+    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000 } }); return true; }
+    catch (e) { return false; }
+  }
+  function lockShow() {
+    if (!lockId() || lockOpen) return; lockOpen = true;
+    const el = document.createElement('div'); el.id = 'lock';
+    el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9v4h-1M9.5 15.5c1.4 1 3.6 1 5 0"/></svg></div>
+      <h2>Turnos</h2><p>Desbloqueá con ${lockName()} o el código del teléfono.</p><button class="btn primary" id="lkGo">Desbloquear</button><p id="lkE" style="color:var(--nida);min-height:1.2em"></p>`;
+    document.body.appendChild(el);
+    $('lkGo').onclick = async () => { if (await lockVerify()) { el.remove(); lockOpen = false; } else $('lkE').textContent = 'No se pudo verificar. Probá de nuevo.'; };
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 60000) lockShow(); });
+  const lockRow = () => `<div style="display:flex;align-items:center;gap:12px;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><div><b>Abrir con ${lockName()}</b><div class="sub" style="font-size:13px">O con el código del teléfono.</div></div><button class="tg ${lockId() ? 'on' : ''}" id="lkTg" aria-label="Abrir con ${lockName()}"></button></div>`;
+  function wireLock() {
+    const t = $('lkTg'); if (!t) return;
+    t.onclick = async () => {
+      if (lockId()) { if (await lockVerify()) { try { localStorage.removeItem(LK); } catch (e) {} t.classList.remove('on'); toast('Desactivado'); } }
+      else if (await lockEnable()) t.classList.add('on');
+    };
+  }
 
   async function api(method, path, body) {
     const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }, body: body ? JSON.stringify(body) : undefined });
@@ -132,6 +178,7 @@ details summary::-webkit-details-marker{display:none}
         <p class="err" id="myE"></p><button class="btn primary" id="myOk">Cambiar mi clave</button></div>
       <div class="card"><b>Agregar mikve</b><label>Nombre</label><input id="nN" placeholder="Ej.: Larrea"><label>Dirección</label><input id="nA" placeholder="Calle y número, barrio">
         <p class="err" id="nE"></p><button class="btn primary" id="nOk">Agregar y generar clave</button></div>
+      <div class="card" style="margin-top:0">${lockRow()}</div>
       <button class="btn" id="out" style="width:100%">Salir de este teléfono</button>`;
     $('nOk').onclick = async () => { const name = $('nN').value.trim(); if (!name) return $('nE').textContent = 'Poné el nombre.';
       try { const r = await api('POST', '/mk/super/mikve', { name, address: $('nA').value.trim() }); superPanel({ name, key: r.key }); } catch (e) { $('nE').textContent = 'No se pudo agregar.'; } };
@@ -144,6 +191,7 @@ details summary::-webkit-details-marker{display:none}
       try { await api('PUT', '/mk/super/miclave', { key: k }); key = k; try { localStorage.setItem(KEYS, k); } catch (x) {} $('myK').value = ''; toast('Tu clave quedó cambiada'); } catch (e) { $('myE').textContent = 'No se pudo cambiar.'; } };
     document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { try { await api('PUT', '/mk/super/activa', { id: b.dataset.act, active: b.dataset.on === '1' }); superPanel(); } catch (e) { toast('No se pudo'); } });
     $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
+    wireLock();
   }
 
   async function load() {
@@ -192,7 +240,7 @@ details summary::-webkit-details-marker{display:none}
         <div class="two"><div><label>Cierra a las</label><input id="cC" type="time" value="${esc(d.mikve.close)}"></div><div><label>Mujeres a la vez</label><input id="cK" type="number" min="1" max="20" value="${cap}"></div></div>
         <p class="sub" style="margin:10px 2px">Abre a la shekiá de cada noche.</p>
         <button class="btn primary" id="cS">Guardar ajustes</button>
-        <button class="btn" id="out" style="width:100%;margin-top:10px">Salir de este teléfono</button></details></div>`;
+        <button class="btn" id="out" style="width:100%;margin-top:10px">Salir de este teléfono</button>${lockRow()}</details></div>`;
     $('prev').onclick = () => go(add(date, -1)); $('next').onclick = () => go(add(date, 1)); $('rf').onclick = refresh;
     document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => go(b.dataset.day));
     document.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { const s = +b.dataset.block; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, start: s, end: s + 15 }), 'Horario bloqueado'); });
@@ -211,10 +259,12 @@ details summary::-webkit-details-marker{display:none}
     $('blkAll').onclick = async () => { if (!confirm('¿Bloquear toda la noche del ' + fLong(date) + '? Los turnos ya reservados no se borran.')) return; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, todaLaNoche: true }), 'Noche bloqueada'); };
     $('cS').onclick = async () => act(() => api('PUT', `/mk/${MK}/admin/config`, { name: $('cN').value, address: $('cA').value, close: $('cC').value, cap: +$('cK').value }), 'Ajustes guardados');
     $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
+    wireLock();
   }
   async function act(fn, ok) { try { await fn(); toast(ok); await refresh(); } catch (e) { toast(e.status === 401 ? 'Clave incorrecta' : 'No se pudo. Probá de nuevo.'); } }
   async function go(d) { date = d; await refresh(); }
 
+  lockShow();
   if (key) enter().catch(e => login(e.status === 401 ? '' : 'No se pudo conectar. Probá de nuevo.')); else login();
 })();
 </script>
