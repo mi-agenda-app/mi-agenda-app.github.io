@@ -61,7 +61,7 @@ details summary::-webkit-details-marker{display:none}
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
   // Si hay una versión nueva del panel, se recarga sola (el navegador a veces guarda la vieja)
-  const VER = '4';
+  const VER = '5';
   fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/const VER = '(\d+)'/); if (m && m[1] !== VER) location.replace(location.pathname + '?v=' + m[1]);
   }).catch(() => {});
@@ -78,7 +78,7 @@ details summary::-webkit-details-marker{display:none}
   const fLong = s => cap1(parse(s).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }));
   const DUR = { 15: 'Solo inmersión', 30: 'Preparación 30 min', 60: 'Preparación 1 h' };
   let key = ''; try { key = localStorage.getItem(KEYS) || ''; } catch (e) {}
-  let date = iso(new Date()), data = null, resumen = [], timer = null;
+  let date = iso(new Date()), data = null, resumen = [], timer = null, lastLoad = 0;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); };
 
   async function api(method, path, body) {
@@ -140,13 +140,17 @@ details summary::-webkit-details-marker{display:none}
 
   async function load() {
     const [n, r] = await Promise.all([api('GET', `/mk/${MK}/admin/noche?date=${date}`), api('GET', `/mk/${MK}/admin/resumen`)]);
-    data = n; resumen = r.days;
+    data = n; resumen = r.days; lastLoad = Date.now();
   }
   async function refresh() {
     try { await load(); render(); }
     catch (e) { if (e.status === 401) { try { localStorage.removeItem(KEYS); } catch (x) {} login('La clave cambió. Ingresala de nuevo.'); } else toast('Sin conexión'); }
   }
-  function start() { render(); clearInterval(timer); timer = setInterval(() => { const a = document.activeElement; if (a && a.tagName === 'INPUT') return; const box = $('addBox'); if (box && !box.hidden) return; refresh(); }, 60000); }
+  // Se actualiza sola cada minuto, y apenas vuelve a la pantalla (por si el teléfono la dejó en pausa)
+  const busy = () => { const a = document.activeElement; if (a && a.tagName === 'INPUT') return true; const box = $('addBox'); return !!(box && !box.hidden); };
+  function start() { render(); clearInterval(timer); timer = setInterval(() => { if (MK && !busy() && Date.now() - lastLoad > 55000) refresh(); }, 15000); }
+  const wake = () => { if (MK && key && document.visibilityState === 'visible' && !busy() && Date.now() - lastLoad > 5000) refresh(); };
+  document.addEventListener('visibilitychange', wake); window.addEventListener('focus', wake); window.addEventListener('pageshow', wake);
 
   function render() {
     const d = data, cap = d.mikve.cap;
@@ -167,7 +171,8 @@ details summary::-webkit-details-marker{display:none}
       <div class="days">${resumen.map(x => `<button data-day="${x.date}" class="${x.date === date ? 'on' : ''}"><small>${cap1(parse(x.date).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', ''))}</small><b>${parse(x.date).getDate()}</b><i>${x.turnos ? x.turnos + ' t' : '·'}</i></button>`).join('')}</div>
       <div class="nav"><button id="prev" aria-label="Noche anterior">‹</button><div class="d"><b>Noche del ${fLong(date)}</b><span>${total ? total + ' turno' + (total === 1 ? '' : 's') : 'Sin turnos'}</span></div><button id="next" aria-label="Noche siguiente">›</button></div>
       <div class="card"><div class="info"><span>Shekiá <b>${d.shekia}</b></span><span>Abre <b>${d.abre}</b></span><span>Cierra <b>${d.cierra}</b></span><span>Cupo <b>${cap}</b> a la vez</span></div>
-        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn small" id="blkAll">Bloquear toda la noche</button><button class="btn small" id="rf">Actualizar</button></div></div>
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn small" id="blkAll">Bloquear toda la noche</button><button class="btn small" id="rf">Actualizar</button></div>
+        <p class="sub" style="margin:10px 2px 0;font-size:12.5px">Se actualiza sola cada minuto · última vez ${new Date(lastLoad).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p></div>
       <div class="card">${d.slots.length ? rows : '<p class="empty">Esta noche no hay horarios.</p>'}</div>
       <div class="card" id="addBox" hidden><b id="addT"></b><p class="sub">Para una mujer que llamó o escribió por WhatsApp. Ocupa un lugar, igual que un turno de la app.</p>
         <label>Tipo de turno</label><div style="display:flex;gap:6px">${[[15,'Inmersión 15'],[30,'Prep. 30'],[60,'Prep. 1 h']].map(([v,l]) => `<button class="btn small" data-dur="${v}" style="flex:1">${l}</button>`).join('')}</div>
