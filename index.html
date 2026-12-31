@@ -354,7 +354,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch(e) { S = null; 
 if (!S) S = { cycles: [], settings: {} };
 S.settings = Object.assign({}, T.DEFAULTS, S.settings);
 function store(){ if (TOUR) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
-function save(){ store(); if (typeof queueSync === 'function') queueSync(); }
+function save(){ if (!TOUR) S.updated = Date.now(); store(); if (typeof queueSync === 'function') queueSync(); if (typeof cloudQueue === 'function') cloudQueue(); }
 
 function sorted(){ return S.cycles.slice().sort((a,b)=> a.onset < b.onset ? -1 : 1); }
 
@@ -428,6 +428,7 @@ function viewHoy(){
     </div>
     <button class="btn primary" data-act="new">${ICON.plus} Registrar inicio del período</button>
     ${TOUR ? '' : tourBtn('margin-top:12px')}
+    ${!TOUR && mkOn() && !cuenta() ? `<button class="btn glass" data-act="gIn" style="margin-top:10px">¿Ya usabas la app? Entrar con Google</button>` : ''}
     <div class="privacy" style="margin-top:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>Tus datos quedan guardados sólo en este teléfono.</span></div>`;
     return h;
   }
@@ -692,7 +693,7 @@ function render(){
     <div class="date"><b>${fLong(t)}</b><br>${T.hebLabel(t)} · <span class="he">${hebHe(t)}</span></div>
     ${tab === 'hoy' || tab === 'cal' ? `<div class="suntimes"><span class="st-r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18a7 7 0 0 1 14 0M2.5 18h19M12 4v4M9.5 6.5 12 4l2.5 2.5M5 11l1.4 1.4M19 11l-1.4 1.4"/></svg>Salida del sol <b>${amanecer(t)}</b></span><span class="st-s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18a7 7 0 0 1 14 0M2.5 18h19M12 4v4M9.5 5.5 12 8l2.5-2.5M5 11l1.4 1.4M19 11l-1.4 1.4"/></svg>Shekiá <b>${shkia(t)}</b></span></div>` : ''}</div></header>` +
     (tab==='hoy' ? viewHoy() : tab==='cal' ? viewCal() : tab==='notif' ? viewNotif() : tab==='ajustes' ? viewAjustes() : viewHist()) +
-    (tab !== 'hoy' || S.cycles.length ? `<div class="privacy" style="margin:26px auto 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>Tus datos quedan guardados sólo en este teléfono.${pushOn() ? '<small>Para los avisos sólo se envía la hora y el texto que elegiste.</small>' : ''}</span></div>` : '') + (tab === 'ajustes' ? `<div id="verTap" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px;padding:6px">versión 55${mkOn() && !MK_PUBLIC ? ' · vista previa' : ''}</div>` : '') +
+    (tab !== 'hoy' || S.cycles.length ? `<div class="privacy" style="margin:26px auto 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>${cuenta() ? 'Tus datos quedan en este teléfono y una copia cifrada en tu cuenta, que sólo esta app puede leer.' : 'Tus datos quedan guardados sólo en este teléfono.'}${pushOn() ? '<small>Para los avisos sólo se envía la hora y el texto que elegiste.</small>' : ''}</span></div>` : '') + (tab === 'ajustes' ? `<div id="verTap" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px;padding:6px">versión 56${mkOn() && !MK_PUBLIC ? ' · vista previa' : ''}</div>` : '') +
     `<p class="hint" style="text-align:center;margin:14px 10px 0;font-size:12px;color:var(--faint)">Cálculos orientativos. Ante cualquier duda, consultá con tu rav.</p>` +
     `<p class="hint" style="text-align:center;margin:14px 10px 0;font-size:12px;color:var(--faint);line-height:1.6">Leiluy Nishmat:</p>` +
     `<div class="hint" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin:2px 10px 0;font-size:12px;color:var(--faint);line-height:1.6;text-align:center">
@@ -1164,6 +1165,7 @@ function wireNotif(root){
 function viewAjustes(){
   const st = S.settings;
   return `<div class="fade">
+    ${cuentaHtml()}
     ${tourBtn('margin:0 0 ' + (mkOn() ? 10 : 16) + 'px')}
     ${mkOn() ? `<button class="btn glass" data-act="mikvaot" style="margin:0 0 10px">${ICON.wave} Mikvaot · direcciones y teléfonos</button><button class="btn glass" data-act="${miTurno() ? 'miTurno' : 'turno'}" style="margin:0 0 16px">${ICON.wave} ${miTurno() ? 'Mi turno en la mikve' : 'Sacar turno en la mikve'}</button>` : ''}
     <p class="lead" style="margin:0 4px 4px;color:var(--sub)">Definilos con tu rav según el minhag que siguen.</p>
@@ -1233,6 +1235,8 @@ app.onclick = e => {
     case 'tour': startTour(); break;
     case 'mikvaot': sheetMikvaot(); break;
     case 'turno': sheetTurno(); break;
+    case 'gIn': cloudSignIn(); break;
+    case 'gOut': sheetConfirm('¿Salir de tu cuenta de Google?', 'Salir', () => cloudSignOut()); break;
     case 'miTurno': sheetMiTurno(); break;
     case 'kvYes': { const k = kvCandidate(); if (k) kvConfirm(k); break; }
     case 'kvLater': { const k = kvCandidate(); if (k) { S.settings.kavuaLater = k.sig; save(); render(); toast('Lo podés confirmar desde Onot perishá o Ajustes'); } break; }
@@ -1344,6 +1348,119 @@ function kvAjustesHtml(){
   return `<label class="f">Veset kavúa</label><div class="glass card" style="padding:2px 16px;margin:0">${body}</div>`;
 }
 
+
+
+// ---------------- Cuenta de Google (copia cifrada) ----------------
+// Entrar con Google es opcional. Los datos se cifran en el teléfono con una clave que se guarda
+// en una carpeta oculta del Google Drive de ella (sólo la ve esta app). En la base de datos queda
+// únicamente el texto cifrado: ni nosotros ni nadie con acceso a la base puede leerlo.
+const FB_V = '10.14.1';
+const FB_CFG = { apiKey: 'AIzaSyBY1GF4mD4tXL6lMUVwsVu9bKyXPiRDCGA', authDomain: 'mi-agenda-11758.firebaseapp.com', projectId: 'mi-agenda-11758', storageBucket: 'mi-agenda-11758.firebasestorage.app', messagingSenderId: '746245244200', appId: '1:746245244200:web:26716281e9f0ef668f3c1d' };
+const KEYFILE = 'mi-agenda.key';
+let FB = null, cloudTimer = null, cloudBusy = false;
+const cuenta = () => lsGet('cuenta', null);
+const cuentaKey = () => { try { return localStorage.getItem('cuenta.k'); } catch (e) { return null; } };
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function fbLoad(){
+  if (FB) return FB;
+  const base = 'https://www.gstatic.com/firebasejs/' + FB_V + '/';
+  const [a, au, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  const app = a.initializeApp(FB_CFG);
+  FB = { au, fs, auth: au.getAuth(app), db: fs.getFirestore(app) };
+  return FB;
+}
+const fbUser = async () => { const { auth } = await fbLoad(); await auth.authStateReady(); return auth.currentUser; };
+async function aesKey(){ return crypto.subtle.importKey('raw', unb64(cuentaKey()), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function encryptState(){
+  const data = Object.assign({}, S); delete data.push;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(), new TextEncoder().encode(JSON.stringify(data)));
+  return { iv: b64(iv), d: b64(ct) };
+}
+async function decryptState(doc){
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(doc.iv) }, await aesKey(), unb64(doc.d));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+// La clave de cifrado vive en la carpeta oculta de la app en el Drive de ella
+async function driveKey(token){
+  const H = { Authorization: 'Bearer ' + token };
+  const q = encodeURIComponent("name='" + KEYFILE + "'");
+  const list = await fetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q=' + q, { headers: H }).then(r => { if (!r.ok) throw new Error('drive'); return r.json(); });
+  if (list.files && list.files.length) return (await fetch('https://www.googleapis.com/drive/v3/files/' + list.files[0].id + '?alt=media', { headers: H }).then(r => { if (!r.ok) throw new Error('drive'); return r.text(); })).trim();
+  const key = b64(crypto.getRandomValues(new Uint8Array(32)));
+  const boundary = 'mi' + Date.now();
+  const body = `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ name: KEYFILE, parents: ['appDataFolder'] })}\r\n--${boundary}\r\nContent-Type: text/plain\r\n\r\n${key}\r\n--${boundary}--`;
+  const up = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: Object.assign({ 'Content-Type': 'multipart/related; boundary=' + boundary }, H), body });
+  if (!up.ok) throw new Error('drive');
+  return key;
+}
+async function cloudSignIn(){
+  try {
+    const { au, auth } = await fbLoad();
+    const prov = new au.GoogleAuthProvider();
+    prov.addScope('https://www.googleapis.com/auth/drive.appdata');
+    prov.setCustomParameters({ prompt: 'select_account' });
+    const res = await au.signInWithPopup(auth, prov);
+    const token = au.GoogleAuthProvider.credentialFromResult(res).accessToken;
+    const key = await driveKey(token);
+    try { localStorage.setItem('cuenta.k', key); } catch (e) {}
+    lsSet('cuenta', { uid: res.user.uid, email: res.user.email });
+    await cloudMerge(true);
+    render(); toast('Listo: tus datos quedan guardados en tu cuenta');
+  } catch (e) {
+    if (e && /popup-closed|cancelled-popup/.test(e.code || '')) return;
+    toast(e && e.message === 'drive' ? 'Hace falta permitir el acceso a la carpeta de la app en Google Drive' : 'No se pudo entrar con Google. Probá de nuevo.');
+  }
+}
+async function cloudSignOut(){
+  try { const { au, auth } = await fbLoad(); await au.signOut(auth); } catch (e) {}
+  lsSet('cuenta', null); try { localStorage.removeItem('cuenta.k'); } catch (e) {}
+  render(); toast('Saliste de tu cuenta. Tus datos siguen en este teléfono.');
+}
+// Al entrar o al abrir la app: si la copia de la cuenta es más nueva, se usa; si no, se sube la del teléfono
+async function cloudMerge(atLogin){
+  const acct = cuenta(); if (!acct || !cuentaKey()) return;
+  const user = await fbUser(); if (!user || user.uid !== acct.uid) { lsSet('cuenta', Object.assign({}, acct, { relogin: true })); render(); return; }
+  const { fs, db } = FB, ref = fs.doc(db, 'usuarias', user.uid);
+  const snap = await fs.getDoc(ref);
+  if (snap.exists()) {
+    const c = snap.data(), localEmpty = !S.cycles.length;
+    if ((atLogin && localEmpty) || (c.t || 0) > (S.updated || 0)) {
+      const data = await decryptState(c), push = S.push;
+      S = data; S.settings = Object.assign({}, T.DEFAULTS, S.settings); if (push) S.push = push;
+      store(); if (typeof queueSync === 'function') queueSync(); render();
+      if (!atLogin) toast('Datos actualizados desde tu cuenta');
+      return;
+    }
+  }
+  await cloudPush();
+}
+async function cloudPush(){
+  const acct = cuenta(); if (!acct || !cuentaKey() || TOUR) return;
+  if (cloudBusy) { cloudQueue(); return; }
+  cloudBusy = true;
+  try {
+    const user = await fbUser(); if (!user) return;
+    const { fs, db } = FB, enc = await encryptState();
+    await fs.setDoc(fs.doc(db, 'usuarias', user.uid), { iv: enc.iv, d: enc.d, t: S.updated || Date.now(), v: 1 });
+    lsSet('cuenta', Object.assign({}, acct, { saved: Date.now(), relogin: false }));
+  } catch (e) { /* sin conexión: se reintenta en el próximo cambio */ }
+  finally { cloudBusy = false; }
+}
+function cloudQueue(){ if (!cuenta()) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudPush, 1500); }
+function cuentaHtml(){
+  if (!mkOn()) return '';
+  const a = cuenta();
+  if (!a) return `<label class="f">Tu cuenta</label><div class="glass card" style="margin:0 0 16px;padding:14px 16px">
+      <b style="font-size:15.5px">Guardá tus datos en tu cuenta de Google</b>
+      <p class="hint" style="margin:4px 0 12px">Si cambiás o perdés el teléfono, entrás con tu Gmail y recuperás todo. Se guardan cifrados: nadie más puede leerlos, ni desde tu cuenta de Google. Es opcional.</p>
+      <button class="btn primary" data-act="gIn">Entrar con Google</button></div>`;
+  const when = a.saved ? 'Guardado ' + new Date(a.saved).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Guardando…';
+  return `<label class="f">Tu cuenta</label><div class="glass card" style="margin:0 0 16px;padding:6px 16px">
+      <div class="sw"><div><b>${esc(a.email || 'Cuenta de Google')}</b><span>${a.relogin ? 'Volvé a entrar para seguir guardando' : when + ' · cifrado'}</span></div>
+      ${a.relogin ? '<button class="btn glass small" data-act="gIn" style="width:auto;margin:0">Entrar</button>' : '<button class="btn glass small" data-act="gOut" style="width:auto;margin:0">Salir</button>'}</div></div>`;
+}
 
 // ---------------- Turnos de mikve (prueba piloto) ----------------
 // La mujer elige la mikve, la noche, el tipo de turno y un horario libre. Sólo se envían nombre, apellido, teléfono y el turno.
@@ -1625,6 +1742,9 @@ if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => checkPush()).catch(()=>{});
+// Cuenta de Google: al abrir y al volver a la app, trae la copia si es más nueva
+if (cuenta()) setTimeout(() => cloudMerge(false).catch(() => {}), 800);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cuenta()) cloudMerge(false).catch(() => {}); });
 })();
 </script>
 </body>
