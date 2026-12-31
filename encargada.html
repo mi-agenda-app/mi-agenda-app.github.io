@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>Turnos · Encargada</title>
+<title>Turnos</title>
+<link rel="manifest" href="turnos.webmanifest">
+<link rel="icon" type="image/svg+xml" href="turnos-icon.svg">
+<link rel="apple-touch-icon" href="turnos-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Turnos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f3fb">
 <style>
 :root{--bg:#f6f3fb;--card:#fff;--text:#1b1530;--sub:#6b6385;--line:#e8e2f2;--accent:#6d4cff;--accent2:#a46bff;--mikve:#2f6fe0;--nida:#d6456b;--ok:#1ea57a;--soft:#f3effa;--block:#efe9f7}
 @media (prefers-color-scheme:dark){:root{--bg:#120f22;--card:#1d1833;--text:#f4f1ff;--sub:#a49cc0;--line:#2e2750;--accent:#9b82ff;--accent2:#c19bff;--mikve:#7fa8ff;--nida:#ff7d97;--ok:#4fd1a5;--soft:#241d3d;--block:#2a2346}}
@@ -61,7 +69,7 @@ details summary::-webkit-details-marker{display:none}
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
   // Si hay una versión nueva del panel, se recarga sola (el navegador a veces guarda la vieja)
-  const VER = '5';
+  const VER = '6';
   fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/const VER = '(\d+)'/); if (m && m[1] !== VER) location.replace(location.pathname + '?v=' + m[1]);
   }).catch(() => {});

@@ -1,0 +1,16 @@
+{
+  "id": "/encargada.html",
+  "name": "Turnos",
+  "short_name": "Turnos",
+  "description": "Turnos de la mikve para la encargada.",
+  "lang": "es",
+  "start_url": "/encargada.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f3fb",
+  "theme_color": "#f6f3fb",
+  "icons": [
+    { "src": "turnos-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "turnos-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
