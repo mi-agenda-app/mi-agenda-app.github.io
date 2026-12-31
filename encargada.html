@@ -60,6 +60,11 @@ details summary::-webkit-details-marker{display:none}
 <script>
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
+  // Si hay una versión nueva del panel, se recarga sola (el navegador a veces guarda la vieja)
+  const VER = '4';
+  fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/const VER = '(\d+)'/); if (m && m[1] !== VER) location.replace(location.pathname + '?v=' + m[1]);
+  }).catch(() => {});
   // El mismo link sirve para todas las mikvaot: la clave dice de cuál es cada encargada
   let MK = '';
   const KEYS = 'mk.admin';
