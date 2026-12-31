@@ -17,7 +17,7 @@ h1{font-size:28px;font-weight:700;margin:0}
 button{font:inherit;cursor:pointer}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:10px 14px;font-weight:600;font-size:15px}
 .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;width:100%;padding:14px}
-.btn.small{padding:6px 10px;font-size:13.5px;border-radius:11px}
+.btn.small{padding:6px 10px;font-size:13.5px;border-radius:11px;white-space:nowrap}
 .btn.danger{color:var(--nida)}
 input{width:100%;font:inherit;font-size:17px;color:var(--text);padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
 label{display:block;font-size:12.5px;font-weight:650;color:var(--sub);text-transform:uppercase;letter-spacing:.5px;margin:12px 2px 6px}
@@ -141,7 +141,7 @@ details summary::-webkit-details-marker{display:none}
     try { await load(); render(); }
     catch (e) { if (e.status === 401) { try { localStorage.removeItem(KEYS); } catch (x) {} login('La clave cambió. Ingresala de nuevo.'); } else toast('Sin conexión'); }
   }
-  function start() { render(); clearInterval(timer); timer = setInterval(refresh, 60000); }
+  function start() { render(); clearInterval(timer); timer = setInterval(() => { const a = document.activeElement; if (a && a.tagName === 'INPUT') return; const box = $('addBox'); if (box && !box.hidden) return; refresh(); }, 60000); }
 
   function render() {
     const d = data, cap = d.mikve.cap;
@@ -153,8 +153,8 @@ details summary::-webkit-details-marker{display:none}
       rows += `<div class="row${s.bloqueo ? ' blk' : ''}"><div class="h">${s.hora}</div><div>
         <div class="bar"><span class="cap">${Array.from({ length: cap }, (_, i) => `<i class="${i < s.ocupados ? 'on' : ''}"></i>`).join('')}</span>
           <span class="n">${s.bloqueo ? 'Bloqueado' : s.ocupados >= cap ? 'Completo' : (cap - s.ocupados) + ' libre' + (cap - s.ocupados === 1 ? '' : 's')}</span>
-          ${s.bloqueo ? `<button class="btn small" data-unblock="${s.bloqueo}">Desbloquear</button>` : `<button class="btn small" data-block="${s.start}">Bloquear</button>`}</div>
-        ${ts.map(t => `<div class="t"><div><b>${esc(t.nombre)}. ${esc(t.apellido)}</b><span>${t.hora}–${t.hasta} · ${DUR[t.dur] || t.dur + ' min'} · <a href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">${esc(t.telefono)}</a></span></div>
+          ${s.bloqueo ? `<button class="btn small" data-unblock="${s.bloqueo}">Desbloquear</button>` : `${s.ocupados < cap ? `<button class="btn small" data-add="${s.start}" data-h="${s.hora}" style="color:var(--mikve)">+ Lugar</button>` : ''}<button class="btn small" data-block="${s.start}">Bloquear</button>`}</div>
+        ${ts.map(t => `<div class="t"><div><b>${t.manual ? esc(t.nombre) + (t.apellido ? ' ' + esc(t.apellido) : '') + ' <small style="font-weight:600;color:var(--sub)">· por teléfono</small>' : esc(t.nombre) + '. ' + esc(t.apellido)}</b><span>${t.hora}–${t.hasta} · ${DUR[t.dur] || t.dur + ' min'}${t.telefono ? ` · <a href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">${esc(t.telefono)}</a>` : ''}</span></div>
           <button class="btn small danger" data-cancel="${esc(t.id)}" data-who="${esc(t.nombre + '. ' + t.apellido)}">Cancelar</button></div>`).join('')}
       </div></div>`;
     });
@@ -164,6 +164,10 @@ details summary::-webkit-details-marker{display:none}
       <div class="card"><div class="info"><span>Shekiá <b>${d.shekia}</b></span><span>Abre <b>${d.abre}</b></span><span>Cierra <b>${d.cierra}</b></span><span>Cupo <b>${cap}</b> a la vez</span></div>
         <div style="display:flex;gap:8px;margin-top:12px"><button class="btn small" id="blkAll">Bloquear toda la noche</button><button class="btn small" id="rf">Actualizar</button></div></div>
       <div class="card">${d.slots.length ? rows : '<p class="empty">Esta noche no hay horarios.</p>'}</div>
+      <div class="card" id="addBox" hidden><b id="addT"></b><p class="sub">Para una mujer que llamó o escribió por WhatsApp. Ocupa un lugar, igual que un turno de la app.</p>
+        <label>Tipo de turno</label><div style="display:flex;gap:6px">${[[15,'Inmersión 15'],[30,'Prep. 30'],[60,'Prep. 1 h']].map(([v,l]) => `<button class="btn small" data-dur="${v}" style="flex:1">${l}</button>`).join('')}</div>
+        <label>Nombre o inicial (opcional)</label><input id="aN"><label>Apellido (opcional)</label><input id="aA"><label>Teléfono (opcional)</label><input id="aP" inputmode="tel">
+        <p class="err" id="aE"></p><button class="btn primary" id="aOk">Reservar lugar</button><button class="btn" id="aX" style="width:100%;margin-top:8px">Cancelar</button></div>
       <div class="card"><details><summary>Ajustes de la mikve</summary>
         <label>Nombre</label><input id="cN" value="${esc(d.mikve.name)}">
         <label>Dirección</label><input id="cA" value="${esc(d.mikve.address || '')}">
@@ -174,6 +178,16 @@ details summary::-webkit-details-marker{display:none}
     $('prev').onclick = () => go(add(date, -1)); $('next').onclick = () => go(add(date, 1)); $('rf').onclick = refresh;
     document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => go(b.dataset.day));
     document.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { const s = +b.dataset.block; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, start: s, end: s + 15 }), 'Horario bloqueado'); });
+    let addStart = null, addDur = 15;
+    const markDur = () => document.querySelectorAll('[data-dur]').forEach(b => { const on = +b.dataset.dur === addDur; b.style.background = on ? 'var(--accent)' : ''; b.style.color = on ? '#fff' : ''; });
+    document.querySelectorAll('[data-dur]').forEach(b => b.onclick = () => { addDur = +b.dataset.dur; markDur(); });
+    document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { addStart = +b.dataset.add; addDur = 15; markDur(); ['aN','aA','aP'].forEach(i => $(i).value = ''); $('aE').textContent = '';
+      $('addT').textContent = 'Reservar lugar a las ' + b.dataset.h; $('addBox').hidden = false; $('addBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    $('aX').onclick = () => { $('addBox').hidden = true; };
+    $('aOk').onclick = async () => {
+      try { await api('POST', `/mk/${MK}/admin/turno`, { date, start: addStart, dur: addDur, nombre: $('aN').value, apellido: $('aA').value, telefono: $('aP').value }); toast('Lugar reservado'); await refresh(); }
+      catch (e) { $('aE').textContent = e.message === 'ocupado' ? 'No hay lugar para ese tiempo. Elegí otro tipo u horario.' : e.message === 'horario' ? 'Ese turno se pasa de la hora de cierre.' : 'No se pudo reservar.'; }
+    };
     document.querySelectorAll('[data-unblock]').forEach(b => b.onclick = async () => act(() => api('DELETE', `/mk/${MK}/admin/bloqueo`, { id: +b.dataset.unblock }), 'Desbloqueado'));
     document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { if (!confirm('¿Cancelar el turno de ' + b.dataset.who + '? Avisale por teléfono.')) return; await act(() => api('DELETE', `/mk/${MK}/admin/turno`, { id: b.dataset.cancel }), 'Turno cancelado'); });
     $('blkAll').onclick = async () => { if (!confirm('¿Bloquear toda la noche del ' + fLong(date) + '? Los turnos ya reservados no se borran.')) return; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, todaLaNoche: true }), 'Noche bloqueada'); };
