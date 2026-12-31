@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Turnos · Encargada</title>
+<style>
+:root{--bg:#f6f3fb;--card:#fff;--text:#1b1530;--sub:#6b6385;--line:#e8e2f2;--accent:#6d4cff;--accent2:#a46bff;--mikve:#2f6fe0;--nida:#d6456b;--ok:#1ea57a;--soft:#f3effa;--block:#efe9f7}
+@media (prefers-color-scheme:dark){:root{--bg:#120f22;--card:#1d1833;--text:#f4f1ff;--sub:#a49cc0;--line:#2e2750;--accent:#9b82ff;--accent2:#c19bff;--mikve:#7fa8ff;--nida:#ff7d97;--ok:#4fd1a5;--soft:#241d3d;--block:#2a2346}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 16px 60px}
+h1{font-size:28px;font-weight:700;margin:0}
+.sub{color:var(--sub);font-size:14.5px;margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:14px 0}
+button{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:10px 14px;font-weight:600;font-size:15px}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;width:100%;padding:14px}
+.btn.small{padding:6px 10px;font-size:13.5px;border-radius:11px}
+.btn.danger{color:var(--nida)}
+input{width:100%;font:inherit;font-size:17px;color:var(--text);padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+label{display:block;font-size:12.5px;font-weight:650;color:var(--sub);text-transform:uppercase;letter-spacing:.5px;margin:12px 2px 6px}
+.nav{display:flex;align-items:center;gap:10px;margin-top:16px}
+.nav .d{flex:1;text-align:center}
+.nav .d b{display:block;font-size:19px}.nav .d span{font-size:13.5px;color:var(--sub)}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:20px}
+.days{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.days button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;padding:6px 10px;min-width:58px;text-align:center}
+.days button small{display:block;font-size:11.5px;color:var(--sub)}
+.days button b{display:block;font-size:16px}
+.days button i{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:var(--mikve)}
+.days button.on{background:var(--accent);border-color:var(--accent);color:#fff}.days button.on small,.days button.on i{color:#fff}
+.info{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--sub)}
+.info b{color:var(--text)}
+.row{display:grid;grid-template-columns:54px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .h{font-weight:700;font-variant-numeric:tabular-nums;padding-top:2px}
+.bar{display:flex;align-items:center;gap:8px}
+.bar .cap{display:flex;gap:3px}.bar .cap i{width:14px;height:8px;border-radius:4px;background:var(--line)}.bar .cap i.on{background:var(--mikve)}
+.bar .n{font-size:12.5px;color:var(--sub);flex:1}
+.row.blk{background:repeating-linear-gradient(135deg,var(--block) 0 8px,transparent 8px 16px);border-radius:10px;padding-left:6px}
+.t{display:flex;align-items:center;gap:10px;margin-top:6px;padding:9px 11px;border-radius:13px;background:var(--soft)}
+.t div{flex:1;min-width:0}
+.t b{display:block;font-size:15.5px}
+.t span{display:block;font-size:13px;color:var(--sub)}
+.t a{color:var(--mikve);text-decoration:none;font-weight:600}
+.empty{color:var(--sub);text-align:center;padding:16px 0}
+.err{color:var(--nida);font-size:14px;min-height:1.2em;margin:8px 2px 0}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+details summary{cursor:pointer;font-weight:600;color:var(--sub);list-style:none}
+details summary::-webkit-details-marker{display:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<script>
+(() => {
+  const API = 'https://avisos.luajtahara.workers.dev';
+  const MK = new URLSearchParams(location.search).get('m') || 'piloto';
+  const KEYS = 'mk.admin.' + MK;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+  const add = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const fLong = s => cap1(parse(s).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  const DUR = { 15: 'Solo inmersión', 30: 'Preparación 30 min', 60: 'Preparación 1 h' };
+  let key = ''; try { key = localStorage.getItem(KEYS) || ''; } catch (e) {}
+  let date = iso(new Date()), data = null, resumen = [], timer = null;
+  const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); };
+
+  async function api(method, path, body) {
+    const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
+    return d;
+  }
+
+  function login(msg) {
+    clearInterval(timer);
+    $('app').innerHTML = `<h1>Turnos de la mikve</h1><p class="sub">Panel de la encargada</p>
+      <div class="card"><label>Clave</label><input id="k" type="password" autocomplete="current-password" placeholder="La clave que te pasaron">
+      <p class="err" id="e">${msg || ''}</p><button class="btn primary" id="go">Entrar</button></div>`;
+    const go = async () => {
+      key = $('k').value.trim(); if (!key) return;
+      try { await load(); try { localStorage.setItem(KEYS, key); } catch (e) {} start(); }
+      catch (e) { $('e').textContent = e.status === 401 ? 'La clave no es correcta.' : 'No se pudo conectar. Probá de nuevo.'; }
+    };
+    $('go').onclick = go; $('k').onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
+
+  async function load() {
+    const [n, r] = await Promise.all([api('GET', `/mk/${MK}/admin/noche?date=${date}`), api('GET', `/mk/${MK}/admin/resumen`)]);
+    data = n; resumen = r.days;
+  }
+  async function refresh() {
+    try { await load(); render(); }
+    catch (e) { if (e.status === 401) { try { localStorage.removeItem(KEYS); } catch (x) {} login('La clave cambió. Ingresala de nuevo.'); } else toast('Sin conexión'); }
+  }
+  function start() { render(); clearInterval(timer); timer = setInterval(refresh, 60000); }
+
+  function render() {
+    const d = data, cap = d.mikve.cap;
+    const byStart = {}; d.turnos.forEach(t => (byStart[t.start] = byStart[t.start] || []).push(t));
+    const total = d.turnos.length;
+    let rows = '';
+    d.slots.forEach(s => {
+      const ts = byStart[s.start] || [];
+      rows += `<div class="row${s.bloqueo ? ' blk' : ''}"><div class="h">${s.hora}</div><div>
+        <div class="bar"><span class="cap">${Array.from({ length: cap }, (_, i) => `<i class="${i < s.ocupados ? 'on' : ''}"></i>`).join('')}</span>
+          <span class="n">${s.bloqueo ? 'Bloqueado' : s.ocupados >= cap ? 'Completo' : (cap - s.ocupados) + ' libre' + (cap - s.ocupados === 1 ? '' : 's')}</span>
+          ${s.bloqueo ? `<button class="btn small" data-unblock="${s.bloqueo}">Desbloquear</button>` : `<button class="btn small" data-block="${s.start}">Bloquear</button>`}</div>
+        ${ts.map(t => `<div class="t"><div><b>${esc(t.nombre)} ${esc(t.apellido)}</b><span>${t.hora}–${t.hasta} · ${DUR[t.dur] || t.dur + ' min'} · <a href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">${esc(t.telefono)}</a></span></div>
+          <button class="btn small danger" data-cancel="${esc(t.id)}" data-who="${esc(t.nombre + ' ' + t.apellido)}">Cancelar</button></div>`).join('')}
+      </div></div>`;
+    });
+    $('app').innerHTML = `<h1>${esc(d.mikve.name)}</h1><p class="sub">Panel de la encargada · ${d.mikve.address ? esc(d.mikve.address) : 'turnos de la noche'}</p>
+      <div class="days">${resumen.map(x => `<button data-day="${x.date}" class="${x.date === date ? 'on' : ''}"><small>${cap1(parse(x.date).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', ''))}</small><b>${parse(x.date).getDate()}</b><i>${x.turnos ? x.turnos + ' t' : '·'}</i></button>`).join('')}</div>
+      <div class="nav"><button id="prev" aria-label="Noche anterior">‹</button><div class="d"><b>Noche del ${fLong(date)}</b><span>${total ? total + ' turno' + (total === 1 ? '' : 's') : 'Sin turnos'}</span></div><button id="next" aria-label="Noche siguiente">›</button></div>
+      <div class="card"><div class="info"><span>Shekiá <b>${d.shekia}</b></span><span>Abre <b>${d.abre}</b></span><span>Cierra <b>${d.cierra}</b></span><span>Cupo <b>${cap}</b> a la vez</span></div>
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn small" id="blkAll">Bloquear toda la noche</button><button class="btn small" id="rf">Actualizar</button></div></div>
+      <div class="card">${d.slots.length ? rows : '<p class="empty">Esta noche no hay horarios.</p>'}</div>
+      <div class="card"><details><summary>Ajustes de la mikve</summary>
+        <label>Nombre</label><input id="cN" value="${esc(d.mikve.name)}">
+        <label>Dirección</label><input id="cA" value="${esc(d.mikve.address || '')}">
+        <div class="two"><div><label>Cierra a las</label><input id="cC" type="time" value="${esc(d.mikve.close)}"></div><div><label>Mujeres a la vez</label><input id="cK" type="number" min="1" max="20" value="${cap}"></div></div>
+        <p class="sub" style="margin:10px 2px">Abre a la shekiá de cada noche.</p>
+        <button class="btn primary" id="cS">Guardar ajustes</button>
+        <button class="btn" id="out" style="width:100%;margin-top:10px">Salir de este teléfono</button></details></div>`;
+    $('prev').onclick = () => go(add(date, -1)); $('next').onclick = () => go(add(date, 1)); $('rf').onclick = refresh;
+    document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => go(b.dataset.day));
+    document.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { const s = +b.dataset.block; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, start: s, end: s + 15 }), 'Horario bloqueado'); });
+    document.querySelectorAll('[data-unblock]').forEach(b => b.onclick = async () => act(() => api('DELETE', `/mk/${MK}/admin/bloqueo`, { id: +b.dataset.unblock }), 'Desbloqueado'));
+    document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { if (!confirm('¿Cancelar el turno de ' + b.dataset.who + '? Avisale por teléfono.')) return; await act(() => api('DELETE', `/mk/${MK}/admin/turno`, { id: b.dataset.cancel }), 'Turno cancelado'); });
+    $('blkAll').onclick = async () => { if (!confirm('¿Bloquear toda la noche del ' + fLong(date) + '? Los turnos ya reservados no se borran.')) return; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, todaLaNoche: true }), 'Noche bloqueada'); };
+    $('cS').onclick = async () => act(() => api('PUT', `/mk/${MK}/admin/config`, { name: $('cN').value, address: $('cA').value, close: $('cC').value, cap: +$('cK').value }), 'Ajustes guardados');
+    $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
+  }
+  async function act(fn, ok) { try { await fn(); toast(ok); await refresh(); } catch (e) { toast(e.status === 401 ? 'Clave incorrecta' : 'No se pudo. Probá de nuevo.'); } }
+  async function go(d) { date = d; await refresh(); }
+
+  if (key) load().then(start).catch(e => login(e.status === 401 ? '' : 'No se pudo conectar. Probá de nuevo.')); else login();
+})();
+</script>
+</body>
+</html>
