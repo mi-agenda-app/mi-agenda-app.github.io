@@ -154,8 +154,9 @@
         let E = null;
         for (let i = 1; i <= 35; i++) { const d = add(cur, i), h = heb(d); if (h.day === K.value && h.key !== heb(cur).key) { E = d; break; } }
         if (!E) { cur = add(cur, 29); continue; }
-        if (diff(E, t) >= 0) break;          // todavía no pasó
-        if (seen.has(E)) m = 0; else m++;
+        if (seen.has(E)) m = 0;              // vino en su fecha: vuelve a cero
+        else if (diff(E, t) >= 0) break;     // todavía no pasó
+        else m++;
         cur = E;
       }
     } else {
