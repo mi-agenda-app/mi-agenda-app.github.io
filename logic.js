@@ -127,7 +127,8 @@
     if (K.type === 'jodesh') {
       for (let i = 1; i <= 35; i++) { const d = add(hd, i); const h = heb(d); if (h.day === K.value && (h.key !== heb(hd).key || heb(hd).day < K.value)) { khd = d; break; } }
       // si esa fecha ya pasó sin que venga, la oná del kavúa pasa al mes siguiente
-      for (let g = 0; khd && diff(khd, today()) < 0 && g < 24; g++) {
+      const ref = diff(hd, today()) > 0 ? hd : today();
+      for (let g = 0; khd && diff(khd, ref) < 0 && g < 24; g++) {
         let nx = null;
         for (let i = 1; i <= 35; i++) { const d = add(khd, i), h = heb(d); if (h.day === K.value && h.key !== heb(khd).key) { nx = d; break; } }
         if (!nx) break; khd = nx;
@@ -142,6 +143,8 @@
   // Cuántas veces seguidas no vino en la oná del veset kavúa (desde que se estableció). A las 3, se anula.
   function kavuaMisses(cycles, K, t) {
     t = t || today();
+    // si ya anotó un período más adelante, esas fechas esperadas también pasaron
+    cycles.forEach(c => { const h = startHd(c); if (diff(h, t) > 0) t = h; });
     const last = K.basis[K.basis.length - 1];
     let m = 0;
     if (K.type === 'jodesh') {
