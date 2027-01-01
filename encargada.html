@@ -76,13 +76,12 @@ details summary::-webkit-details-marker{display:none}
 (() => {
   const API = 'https://avisos.luajtahara.workers.dev';
   // Si hay una versión nueva del panel, se recarga sola (el navegador a veces guarda la vieja)
-  const VER = '9';
+  const VER = '10';
   fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/const VER = '(\d+)'/); if (m && m[1] !== VER) location.replace(location.pathname + '?v=' + m[1]);
   }).catch(() => {});
-  // El mismo link sirve para todas las mikvaot: la clave dice de cuál es cada encargada
-  let MK = '';
-  const KEYS = 'mk.admin';
+  // El mismo link sirve para todas: cada balanit entra con su Gmail y ve sólo su tevilá
+  let MK = '', me = null;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pad = n => String(n).padStart(2, '0');
@@ -92,7 +91,6 @@ details summary::-webkit-details-marker{display:none}
   const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
   const fLong = s => cap1(parse(s).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }));
   const DUR = { 15: 'Solo inmersión', 30: 'Preparación 30 min', 60: 'Preparación 1 h' };
-  let key = ''; try { key = localStorage.getItem(KEYS) || ''; } catch (e) {}
   let date = iso(new Date()), data = null, resumen = [], timer = null, lastLoad = 0;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); };
 
@@ -135,62 +133,91 @@ details summary::-webkit-details-marker{display:none}
     };
   }
 
+  // ---- Entrada con Google (mismo proyecto que Mi Agenda) ----
+  const FB_V = '10.14.1';
+  const FB_CFG = { apiKey: 'AIzaSyBY1GF4mD4tXL6lMUVwsVu9bKyXPiRDCGA', authDomain: 'mi-agenda-11758.firebaseapp.com', projectId: 'mi-agenda-11758', appId: '1:746245244200:web:26716281e9f0ef668f3c1d' };
+  let FB = null;
+  async function fb() {
+    if (FB) return FB;
+    const base = 'https://www.gstatic.com/firebasejs/' + FB_V + '/';
+    const [a, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')]);
+    const app = a.initializeApp(FB_CFG);
+    FB = { au, auth: au.getAuth(app) }; await FB.auth.authStateReady(); return FB;
+  }
   async function api(method, path, body) {
-    const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }, body: body ? JSON.stringify(body) : undefined });
+    const { auth } = await fb();
+    const t = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+    const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(d.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
     return d;
   }
 
   function login(msg) {
-    clearInterval(timer);
-    $('app').innerHTML = `<h1>Turnos de la mikve</h1><p class="sub">Panel de la encargada</p>
-      <div class="card"><label>Clave</label><input id="k" type="password" autocomplete="current-password" placeholder="La clave que te pasaron">
-      <p class="err" id="e">${msg || ''}</p><button class="btn primary" id="go">Entrar</button></div>`;
-    const go = async () => {
-      key = $('k').value.trim(); if (!key) return;
-      try { await enter(); try { localStorage.setItem(KEYS, key); } catch (e) {} }
-      catch (e) { $('e').textContent = e.status === 401 ? 'La clave no es correcta.' : e.status === 429 ? 'Demasiadas claves equivocadas. Esperá 15 minutos.' : 'No se pudo conectar. Probá de nuevo.'; }
+    clearInterval(timer); MK = ''; me = null;
+    $('app').innerHTML = `<h1>Turnos de la mikve</h1><p class="sub">Para balaniot</p>
+      <div class="card"><p class="sub" style="margin:0 0 14px">Entrá con tu cuenta de Gmail. La primera vez queda un pedido de acceso que tiene que aceptar el administrador.</p>
+      <p class="err" id="e">${msg || ''}</p><button class="btn primary" id="go">Entrar con Google</button></div>`;
+    $('go').onclick = async () => {
+      try { const { au, auth } = await fb(); const prov = new au.GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' }); await au.signInWithPopup(auth, prov); await enter(); }
+      catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) $('e').textContent = 'No se pudo entrar. Probá de nuevo.'; }
     };
-    $('go').onclick = go; $('k').onkeydown = e => { if (e.key === 'Enter') go(); };
   }
+  async function salir() { try { const { au, auth } = await fb(); await au.signOut(auth); } catch (e) {} login(); }
 
   async function enter() {
-    const r = await api('POST', '/mk/entrar', { key });
-    if (r.super) return superPanel();
-    MK = r.id; await load(); start();
+    const r = await api('POST', '/mk/yo', {});
+    me = r;
+    if (r.admin) return superPanel();
+    if (r.status !== 'activa') return pendiente();
+    MK = r.mikve; await load(); start();
+  }
+  function pendiente() {
+    clearInterval(timer);
+    $('app').innerHTML = `<h1>Turnos de la mikve</h1><p class="sub">${esc(me.email)}</p>
+      <div class="card"><b style="font-size:17px">Tu pedido de acceso quedó enviado</b>
+      <p class="sub" style="margin:6px 0 14px">Cuando el administrador lo acepte y te asigne tu tevilá, vas a ver los turnos acá.</p>
+      <button class="btn primary" id="rt">Ya me aceptaron, actualizar</button><button class="btn" id="out" style="width:100%;margin-top:10px">Salir</button></div>`;
+    $('rt').onclick = () => enter().catch(() => toast('No se pudo conectar'));
+    $('out').onclick = salir;
   }
 
-  // ---- Administración general: crear mikvaot y darles clave ----
-  async function superPanel(shown) {
-    clearInterval(timer);
-    let list = [];
-    try { list = (await api('GET', '/mk/super')).mikvaot; } catch (e) { return login(e.status === 401 ? 'La clave no es correcta.' : 'No se pudo conectar.'); }
-    $('app').innerHTML = `<h1>Mikvaot con turnos</h1><p class="sub">Administración general · cada mikve tiene su propia clave para su encargada</p>
-      ${shown ? `<div class="card" style="border-color:var(--ok)"><b>${esc(shown.name)}</b><p class="sub">Clave para la encargada (pasásela en persona; no se vuelve a mostrar). Podés cambiarla por una más simple con «Poner clave».</p>
-        <div style="font-size:22px;font-weight:700;letter-spacing:.5px;margin:8px 0;user-select:all">${esc(shown.key)}</div>
-        <p class="sub">Link del panel: <b>${esc(location.origin + location.pathname)}</b></p></div>` : ''}
-      <div class="card">${list.map(m => `<div class="row" style="grid-template-columns:1fr auto"><div><b>${esc(m.name)}</b><div class="sub">${esc(m.address || 'Sin dirección')} · ${m.cap} a la vez · cierra ${esc(m.close)}${m.active ? '' : ' · <b style="color:var(--nida)">pausada</b>'}</div></div>
-        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" data-set="${esc(m.id)}" data-n="${esc(m.name)}">Poner clave</button><button class="btn small" data-act="${esc(m.id)}" data-on="${m.active ? 0 : 1}">${m.active ? 'Pausar' : 'Activar'}</button></div></div>`).join('') || '<p class="empty">Todavía no hay mikvaot.</p>'}</div>
-      <div class="card" id="setBox" hidden><b id="setT"></b><label>Clave nueva (mínimo 6 letras o números)</label><input id="setK" autocomplete="off" autocapitalize="off">
-        <p class="err" id="setE"></p><button class="btn primary" id="setOk">Guardar clave</button><button class="btn" id="setX" style="width:100%;margin-top:8px">Cancelar</button></div>
-      <div class="card"><b>Mi clave de administración</b><label>Clave nueva (mínimo 6 letras o números)</label><input id="myK" autocomplete="off" autocapitalize="off">
-        <p class="err" id="myE"></p><button class="btn primary" id="myOk">Cambiar mi clave</button></div>
-      <div class="card"><b>Agregar mikve</b><label>Nombre</label><input id="nN" placeholder="Ej.: Larrea"><label>Dirección</label><input id="nA" placeholder="Calle y número, barrio">
-        <p class="err" id="nE"></p><button class="btn primary" id="nOk">Agregar y generar clave</button></div>
+  // ---- Administración general: tevilot y balaniot (el administrador no ve los turnos) ----
+  async function superPanel() {
+    clearInterval(timer); MK = '';
+    let d;
+    try { d = await api('GET', '/mk/super'); } catch (e) { return login(e.status === 401 ? 'Esta cuenta no tiene acceso de administrador.' : 'No se pudo conectar.'); }
+    const mks = d.mikvaot, pend = d.balaniot.filter(b => b.status !== 'activa'), act = d.balaniot.filter(b => b.status === 'activa');
+    const sel = (uid, cur) => `<select data-sel="${esc(uid)}" style="font:inherit;font-size:15px;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:var(--soft);color:var(--text);max-width:100%">
+        <option value="">Elegí la tevilá…</option>${mks.map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
+    const who = b => `<b>${esc(b.name || b.email)}</b><div class="sub">${esc(b.email)}</div>`;
+    $('app').innerHTML = `<h1>Turnos · Administración</h1><p class="sub">${esc(me.email)}</p>
+      <div class="card"><b style="font-size:17px">Pedidos de acceso</b>
+        ${pend.length ? pend.map(b => `<div class="row" style="grid-template-columns:1fr"><div>${who(b)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${sel(b.uid, '')}<button class="btn small" data-ok="${esc(b.uid)}" style="color:var(--ok)">Aceptar</button><button class="btn small danger" data-del="${esc(b.uid)}" data-n="${esc(b.name || b.email)}">Rechazar</button></div></div>`).join('')
+          : '<p class="sub" style="margin:8px 0 0">No hay pedidos pendientes.</p>'}</div>
+      <div class="card"><b style="font-size:17px">Balaniot</b>
+        ${act.length ? act.map(b => `<div class="row" style="grid-template-columns:1fr"><div>${who(b)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${sel(b.uid, b.mikve)}<button class="btn small danger" data-del="${esc(b.uid)}" data-n="${esc(b.name || b.email)}">Quitar acceso</button></div></div>`).join('')
+          : '<p class="sub" style="margin:8px 0 0">Todavía no hay balaniot aceptadas.</p>'}</div>
+      <div class="card"><b style="font-size:17px">Tevilot</b>
+        ${mks.map(m => `<div class="row" style="grid-template-columns:1fr auto"><div><b>${esc(m.name)}</b><div class="sub">${esc(m.address || 'Sin dirección')} · ${m.cap} a la vez · cierra ${esc(m.close)}${m.active ? '' : ' · <b style="color:var(--nida)">pausada</b>'}</div></div>
+          <button class="btn small" data-act="${esc(m.id)}" data-on="${m.active ? 0 : 1}">${m.active ? 'Pausar' : 'Activar'}</button></div>`).join('') || '<p class="empty">Todavía no hay tevilot.</p>'}
+        <label>Agregar tevilá</label><input id="nN" placeholder="Nombre, ej.: Larrea"><input id="nA" placeholder="Dirección (opcional)" style="margin-top:8px">
+        <p class="err" id="nE"></p><button class="btn primary" id="nOk">Agregar tevilá</button></div>
       <div class="card" style="margin-top:0">${lockRow()}</div>
-      <button class="btn" id="out" style="width:100%">Salir de este teléfono</button>`;
-    $('nOk').onclick = async () => { const name = $('nN').value.trim(); if (!name) return $('nE').textContent = 'Poné el nombre.';
-      try { const r = await api('POST', '/mk/super/mikve', { name, address: $('nA').value.trim() }); superPanel({ name, key: r.key }); } catch (e) { $('nE').textContent = 'No se pudo agregar.'; } };
-    let setId = null;
-    document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { setId = b.dataset.set; $('setT').textContent = 'Clave de la encargada de ' + b.dataset.n; $('setK').value = ''; $('setE').textContent = ''; $('setBox').hidden = false; $('setBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('setK').focus(); });
-    $('setX').onclick = () => { $('setBox').hidden = true; };
-    $('setOk').onclick = async () => { const k = $('setK').value.trim(); if (k.length < 6) return $('setE').textContent = 'Tiene que tener al menos 6 letras o números.';
-      try { await api('POST', '/mk/super/clave', { id: setId, key: k }); $('setBox').hidden = true; toast('Clave guardada. La anterior ya no funciona.'); } catch (e) { $('setE').textContent = 'No se pudo guardar.'; } };
-    $('myOk').onclick = async () => { const k = $('myK').value.trim(); if (k.length < 6) return $('myE').textContent = 'Tiene que tener al menos 6 letras o números.';
-      try { await api('PUT', '/mk/super/miclave', { key: k }); key = k; try { localStorage.setItem(KEYS, k); } catch (x) {} $('myK').value = ''; toast('Tu clave quedó cambiada'); } catch (e) { $('myE').textContent = 'No se pudo cambiar.'; } };
+      <button class="btn" id="out" style="width:100%">Salir</button>`;
+    const val = uid => { const s = document.querySelector(`[data-sel="${uid}"]`); return s ? s.value : ''; };
+    document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const m = val(b.dataset.ok); if (!m) return toast('Elegí la tevilá');
+      try { await api('PUT', '/mk/super/balanit', { uid: b.dataset.ok, mikve: m }); toast('Aceptada'); superPanel(); } catch (e) { toast('No se pudo'); } });
+    document.querySelectorAll('.row [data-sel]').forEach(s => { if (!act.find(b => b.uid === s.dataset.sel)) return;
+      s.onchange = async () => { if (!s.value) return; try { await api('PUT', '/mk/super/balanit', { uid: s.dataset.sel, mikve: s.value }); toast('Tevilá cambiada'); } catch (e) { toast('No se pudo'); } }; });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('¿Quitar el acceso de ' + b.dataset.n + '?')) return;
+      try { await api('DELETE', '/mk/super/balanit', { uid: b.dataset.del }); toast('Listo'); superPanel(); } catch (e) { toast('No se pudo'); } });
     document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { try { await api('PUT', '/mk/super/activa', { id: b.dataset.act, active: b.dataset.on === '1' }); superPanel(); } catch (e) { toast('No se pudo'); } });
-    $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
+    $('nOk').onclick = async () => { const name = $('nN').value.trim(); if (!name) return $('nE').textContent = 'Poné el nombre.';
+      try { await api('POST', '/mk/super/mikve', { name, address: $('nA').value.trim() }); toast('Tevilá agregada'); superPanel(); } catch (e) { $('nE').textContent = 'No se pudo agregar.'; } };
+    $('out').onclick = salir;
     wireLock();
   }
 
@@ -200,12 +227,12 @@ details summary::-webkit-details-marker{display:none}
   }
   async function refresh() {
     try { await load(); render(); }
-    catch (e) { if (e.status === 401) { try { localStorage.removeItem(KEYS); } catch (x) {} login('La clave cambió. Ingresala de nuevo.'); } else toast('Sin conexión'); }
+    catch (e) { if (e.status === 401) { enter().catch(() => login('Tu acceso cambió. Entrá de nuevo.')); } else toast('Sin conexión'); }
   }
   // Se actualiza sola cada minuto, y apenas vuelve a la pantalla (por si el teléfono la dejó en pausa)
   const busy = () => { const a = document.activeElement; if (a && a.tagName === 'INPUT') return true; const box = $('addBox'); return !!(box && !box.hidden); };
   function start() { render(); clearInterval(timer); timer = setInterval(() => { if (MK && !busy() && Date.now() - lastLoad > 55000) refresh(); }, 15000); }
-  const wake = () => { if (MK && key && document.visibilityState === 'visible' && !busy() && Date.now() - lastLoad > 5000) refresh(); };
+  const wake = () => { if (MK && document.visibilityState === 'visible' && !busy() && Date.now() - lastLoad > 5000) refresh(); };
   document.addEventListener('visibilitychange', wake); window.addEventListener('focus', wake); window.addEventListener('pageshow', wake);
 
   function render() {
@@ -223,7 +250,7 @@ details summary::-webkit-details-marker{display:none}
           <button class="btn small danger" data-cancel="${esc(t.id)}" data-who="${esc(t.nombre + '. ' + t.apellido)}">Cancelar</button></div>`).join('')}
       </div></div>`;
     });
-    $('app').innerHTML = `<h1>${esc(d.mikve.name)}</h1><p class="sub">Panel de la encargada · ${d.mikve.address ? esc(d.mikve.address) : 'turnos de la noche'}</p>
+    $('app').innerHTML = `<h1>${esc(d.mikve.name)}</h1><p class="sub">Panel de la balanit · ${d.mikve.address ? esc(d.mikve.address) : 'turnos de la noche'}</p>
       <div class="days">${resumen.map(x => `<button data-day="${x.date}" class="${x.date === date ? 'on' : ''}"><small>${cap1(parse(x.date).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', ''))}</small><b>${parse(x.date).getDate()}</b><i>${x.turnos ? x.turnos + ' t' : '·'}</i></button>`).join('')}</div>
       <div class="nav"><button id="prev" aria-label="Noche anterior">‹</button><div class="d"><b>Noche del ${fLong(date)}</b><span>${total ? total + ' turno' + (total === 1 ? '' : 's') : 'Sin turnos'}</span></div><button id="next" aria-label="Noche siguiente">›</button></div>
       <div class="card"><div class="info"><span>Shekiá <b>${d.shekia}</b></span><span>Abre <b>${d.abre}</b></span><span>Cierra <b>${d.cierra}</b></span><span>Cupo <b>${cap}</b> a la vez</span></div>
@@ -240,7 +267,7 @@ details summary::-webkit-details-marker{display:none}
         <div class="two"><div><label>Cierra a las</label><input id="cC" type="time" value="${esc(d.mikve.close)}"></div><div><label>Mujeres a la vez</label><input id="cK" type="number" min="1" max="20" value="${cap}"></div></div>
         <p class="sub" style="margin:10px 2px">Abre a la shekiá de cada noche.</p>
         <button class="btn primary" id="cS">Guardar ajustes</button>
-        <button class="btn" id="out" style="width:100%;margin-top:10px">Salir de este teléfono</button>${lockRow()}</details></div>`;
+        <button class="btn" id="out" style="width:100%;margin-top:10px">Salir</button>${lockRow()}</details></div>`;
     $('prev').onclick = () => go(add(date, -1)); $('next').onclick = () => go(add(date, 1)); $('rf').onclick = refresh;
     document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => go(b.dataset.day));
     document.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { const s = +b.dataset.block; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, start: s, end: s + 15 }), 'Horario bloqueado'); });
@@ -258,14 +285,14 @@ details summary::-webkit-details-marker{display:none}
     document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { if (!confirm('¿Cancelar el turno de ' + b.dataset.who + '? Avisale por teléfono.')) return; await act(() => api('DELETE', `/mk/${MK}/admin/turno`, { id: b.dataset.cancel }), 'Turno cancelado'); });
     $('blkAll').onclick = async () => { if (!confirm('¿Bloquear toda la noche del ' + fLong(date) + '? Los turnos ya reservados no se borran.')) return; await act(() => api('POST', `/mk/${MK}/admin/bloqueo`, { date, todaLaNoche: true }), 'Noche bloqueada'); };
     $('cS').onclick = async () => act(() => api('PUT', `/mk/${MK}/admin/config`, { name: $('cN').value, address: $('cA').value, close: $('cC').value, cap: +$('cK').value }), 'Ajustes guardados');
-    $('out').onclick = () => { try { localStorage.removeItem(KEYS); } catch (e) {} key = ''; login(); };
+    $('out').onclick = salir;
     wireLock();
   }
   async function act(fn, ok) { try { await fn(); toast(ok); await refresh(); } catch (e) { toast(e.status === 401 ? 'Clave incorrecta' : 'No se pudo. Probá de nuevo.'); } }
   async function go(d) { date = d; await refresh(); }
 
   lockShow();
-  if (key) enter().catch(e => login(e.status === 401 ? '' : 'No se pudo conectar. Probá de nuevo.')); else login();
+  fb().then(({ auth }) => auth.currentUser ? enter() : login()).catch(() => login('No se pudo conectar. Probá de nuevo.'));
 })();
 </script>
 </body>
